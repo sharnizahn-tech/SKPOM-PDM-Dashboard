@@ -52,7 +52,7 @@
     var st = stations();
     $('#app').innerHTML =
       '<div class="strip" id="strip"></div>' +
-      '<h2 class="headline" id="headline"></h2>' +
+      '<h2 class="headline" id="headline"></h2><p id="srcnote" style="margin:-6px 0 12px;color:var(--muted);font-size:13.5px"></p>' +
       '<div class="ledger" id="ledger"></div>' +
       '<div class="tools"><input type="search" id="q" placeholder="Find a machine or station" aria-label="Find a machine or station"><span class="info" id="info"></span><button class="link" id="clear" hidden>Clear filters</button></div>' +
       '<div class="main intro" id="main"><section class="map" id="map" aria-label="Process line, station by station">' +
@@ -80,6 +80,7 @@
   function paintHead() {
     var c = counts(S.month), tot = DATA.equipment.length, pm = prevMonth(S.month), pc = pm ? counts(pm) : null;
     $('#headline').textContent = mName(S.month) + ': ' + c['Level 4'] + ' of ' + tot + ' machines are at Level 4 (critical) and ' + c['Level 3'] + ' at Level 3 (warning).';
+    $('#srcnote').textContent = 'Source: ' + ((DATA.monthNotes && DATA.monthNotes[S.month]) || 'SKPOM_PDM Monthly Alarm Trend sheet.');
     $('#ledger').innerHTML = ORDER.map(function (l) {
       var d = pc ? (c[l] === pc[l] ? 'No change from ' + mShort(pm) : (c[l] > pc[l] ? 'Up ' : 'Down ') + Math.abs(c[l] - pc[l]) + ' from ' + mShort(pm)) : 'First month recorded';
       return '<button data-lv="' + l + '" aria-pressed="' + (S.level === l) + '" class="' + (S.level === l ? 'on' : '') + '"><span class="n">' + c[l] + '</span><span class="t"><span class="sw" style="background:var(--' + LV[l].k + ')"></span>' + (l === 'Normal' ? 'Normal' : l + ' ' + LV[l].name.toLowerCase()) + '</span><span class="d">' + d + '</span></button>';
@@ -122,11 +123,12 @@
       el.innerHTML = '<div class="pad"><h2>Needs attention</h2><div class="meta">' + mName(S.month) + (S.station ? ', ' + esc(S.station) : '') + '. Select a machine to open its file.</div>' + lists + '</div>';
       return;
     }
-    var l = lvOf(e, S.month), d = diagFor(S.month, e.sn), a = actFor(S.month, e.sn), alarm = l === 'Level 3' || l === 'Level 4';
+    var l = lvOf(e, S.month), d = diagFor(S.month, e.sn), a = actFor(S.month, e.sn), alarm = l === 'Level 3' || l === 'Level 4' || !!d;
     var hist = DATA.allMonths.map(function (m) {
       var x = lvOf(e, m); return '<div class="' + (x ? LV[x].k : 'x') + '" title="' + mName(m) + ': ' + (x || 'no data') + '" data-hm="' + (x ? m : '') + '" style="' + (x ? 'cursor:pointer;' : '') + (m === S.month ? 'outline:2px solid var(--indigo);' : '') + '"><span>' + (x ? LV[x].n : '') + '<small>' + mShort(m) + '</small></span></div>';
     }).join('');
     var body = '';
+    if (d && d.level !== l) body += '<div class="note">The consultant analysed this machine under ' + esc(d.level) + ' in ' + mName(S.month) + ', while its overview alarm status is ' + esc(l || 'not entered') + '.</div>';
     if (d) body += '<h3>Consultant diagnosis</h3><p>' + esc(d.diagnosis) + '</p><h3>Consultant recommended actions</h3><p>' + esc(d.suggestion) + '</p>';
     else if (alarm) body += '<div class="note">The consultant\'s diagnosis for this machine is not in the sheet for ' + mName(S.month) + '.</div>';
     else if (l) body += '<div class="note">Diagnosis is recorded for Level 3 and Level 4 alarms only.</div>';
@@ -164,9 +166,9 @@
   }
 
   function diagRows() {
-    return DATA.equipment.filter(function (e) { var l = lvOf(e, S.month); return (l === 'Level 4' || l === 'Level 3') && visible(e); }).map(function (e) {
-      var d = diagFor(S.month, e.sn), a = actFor(S.month, e.sn), l = lvOf(e, S.month);
-      return { e: e, sn: e.sn, name: e.name, lvl: l === 'Level 4' ? 4 : 3, level: l, d: d, a: a };
+    return DATA.equipment.filter(function (e) { var l = lvOf(e, S.month); return (l === 'Level 4' || l === 'Level 3' || diagFor(S.month, e.sn)) && visible(e); }).map(function (e) {
+      var d = diagFor(S.month, e.sn), a = actFor(S.month, e.sn), l = lvOf(e, S.month), eff = d ? d.level : l;
+      return { e: e, sn: e.sn, name: e.name, lvl: eff === 'Level 4' ? 4 : 3, level: l, d: d, a: a };
     });
   }
   function diagHtml() {
@@ -175,12 +177,12 @@
       return S.dfilter === 'an' ? r.d : S.dfilter === 'na' ? !r.d : S.dfilter === 'done' ? r.a.action : S.dfilter === 'todo' ? !r.a.action : true;
     });
     rows = sorter(rows, 'diag', { sn: function (r) { return r.sn; }, name: function (r) { return r.name; }, lvl: function (r) { return -r.lvl * 1000 + r.sn; } });
-    var head = '<div class="row2"><b>' + mName(S.month) + ':</b> ' + all.length + ' machines at Level 3 or 4, ' + an + ' analysed by the consultant, ' + ac + ' with a mill action recorded.' +
+    var head = '<div class="row2"><b>' + mName(S.month) + ':</b> ' + all.length + ' machines at Level 3 or 4 or analysed, ' + an + ' analysed by the consultant, ' + ac + ' with a mill action recorded.' +
       '<span style="flex:1"></span><label>Show <select id="dfilter" data-dfilter><option value="">All</option><option value="an">Analysed by consultant</option><option value="na">Not analysed</option><option value="done">Mill action recorded</option><option value="todo">No mill action yet</option></select></label></div>';
     if (!rows.length) return head + '<div class="empty">' + (all.length ? 'No machines match this filter.' : 'No Level 3 or Level 4 alarms for ' + mName(S.month) + '.') + '</div>';
     return head + '<div class="tw"><table><thead><tr>' + thb('diag', 'sn', 'SN') + thb('diag', 'name', 'Machine') + thb('diag', 'lvl', 'Level') + '<th scope="col">Diagnosis (consultant)</th><th scope="col">Recommended actions (consultant)</th><th scope="col">Mill\'s corrective action</th><th scope="col">Date done</th><th scope="col"><span class="noprint">Edit</span></th></tr></thead><tbody>' +
       rows.map(function (r) {
-        return '<tr class="row' + (S.sel === r.sn ? ' sel' : '') + '" data-sn="' + r.sn + '"><td>' + r.sn + '</td><td><b>' + esc(r.name) + '</b><div class="meta" style="font-size:12.5px;color:var(--muted)">' + esc(r.e.station) + '</div></td><td>' + chip(r.level) + '</td>' +
+        return '<tr class="row' + (S.sel === r.sn ? ' sel' : '') + '" data-sn="' + r.sn + '"><td>' + r.sn + '</td><td><b>' + esc(r.name) + '</b><div class="meta" style="font-size:12.5px;color:var(--muted)">' + esc(r.e.station) + '</div></td><td>' + chip(r.level) + (r.d && r.d.level !== r.level ? '<div style="margin-top:3px"><span class="tag o">Analysed as ' + esc(r.d.level) + '</span></div>' : '') + '</td>' +
           '<td>' + (r.d ? '<div class="clamp">' + esc(r.d.diagnosis) + '</div>' : '<span class="tag o">Not analysed in sheet</span>') + '</td><td>' + (r.d ? '<div class="clamp">' + esc(r.d.suggestion) + '</div>' : '') + '</td>' +
           '<td>' + (r.a.action ? '<div class="clamp">' + esc(r.a.action) + '</div>' : '<span class="tag">No action yet</span>') + '</td><td>' + (r.a.date ? fmtDate(r.a.date) : '') + '</td>' +
           '<td class="noprint"><button class="btn" data-act="edit" data-sn="' + r.sn + '">' + (r.a.action ? 'Edit' : 'Record') + '</button></td></tr>';
@@ -244,9 +246,9 @@
     var d = [['SKPOM Predictive Maintenance - Diagnosis & Action Plan (Level 3 & Level 4 Alarms)'], [], ['Legend: Level 4 = red | Level 3 = yellow'], [], ['No.', 'Report Month', 'SN', 'Equipment Name', 'Station Name', 'Alarm Level', 'Diagnosis (Agytek PDM Findings)', 'Maintenance Suggestion (Agytek Recommended Actions)', "Action Plan (Mill's Corrective Action)", 'Date Action Taken/Completed']];
     var n = 0;
     DATA.months.forEach(function (m) {
-      DATA.equipment.filter(function (e) { var l = lvOf(e, m); return l === 'Level 4' || l === 'Level 3'; }).sort(function (a, b) { return (lvOf(a, m) === 'Level 4' ? 0 : 1) - (lvOf(b, m) === 'Level 4' ? 0 : 1) || a.sn - b.sn; }).forEach(function (e) {
+      DATA.equipment.filter(function (e) { var l = lvOf(e, m); return l === 'Level 4' || l === 'Level 3' || diagFor(m, e.sn); }).sort(function (a, b) { return (lvOf(a, m) === 'Level 4' ? 0 : 1) - (lvOf(b, m) === 'Level 4' ? 0 : 1) || a.sn - b.sn; }).forEach(function (e) {
         var x = diagFor(m, e.sn), a = actFor(m, e.sn); if (!x && !a.action) return;
-        d.push([++n, mDash(m), e.sn, e.name, e.station, lvOf(e, m), x ? x.diagnosis : '', x ? x.suggestion : '', a.action, a.date]);
+        d.push([++n, mDash(m), e.sn, e.name, e.station, x ? x.level : lvOf(e, m), x ? x.diagnosis : '', x ? x.suggestion : '', a.action, a.date]);
       });
     });
     var ws3 = XLSX.utils.aoa_to_sheet(d); ws3['!cols'] = [{ wch: 5 }, { wch: 11 }, { wch: 5 }, { wch: 28 }, { wch: 20 }, { wch: 10 }, { wch: 60 }, { wch: 60 }, { wch: 45 }, { wch: 14 }];

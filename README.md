@@ -5,6 +5,11 @@ It is built from the Google Sheet "SKPOM_PDM Monthly Alarm Trend" (sheets: Month
 
 Open `index.html` through any web server (GitHub Pages works). No install and no build step.
 
+## Where the data comes from
+- Aug-2026: the Google Sheet. Sep, Oct and Nov 2026: the consultant's PDF reports (alarm status from the Equipment
+  Overview List, plus the Level 3 and Level 4 analysis sections, copied as written). Each month shows its source.
+- `node tools/build-data.js file.xlsx` rebuilds `data.js` from the sheet only; run `tools/add-pdf-months.js` after it to add PDF months again.
+
 ## What it shows
 - Process-line map: all machines under their stations, coloured by the consultant's alarm level for the chosen month.
 - Level counts that also work as filters, plus a search box.
@@ -14,6 +19,8 @@ Open `index.html` through any web server (GitHub Pages works). No install and no
 ## Update every month
 1. Add the new month to the Google Sheet as you do now.
 2. File > Download > Microsoft Excel (.xlsx).
+   Or, for a consultant PDF report: `npm i pdfjs-dist@3.11.174`, then
+   `node tools/add-pdf-months.js "Predictive Maintenance Rpt-SKPOM-December 2026.pdf"` (adds the month to `data.js`).
 3. Either drop the file on the dashboard (or use "Load updated Excel") to see it right away in your own browser, or
    rebuild the published data: `node tools/build-data.js path/to/file.xlsx`, then commit and push `data.js`.
 
