@@ -32,9 +32,43 @@
   function saveAct() { try { localStorage.setItem(KEY_ACT, JSON.stringify(ACT)); } catch (e) { toast('This browser could not save the change (storage is blocked).'); } }
   function stations() { var s = []; DATA.equipment.forEach(function (e) { if (s.indexOf(e.station) < 0) s.push(e.station); }); return s; }
   function diagFor(m, sn) { return DATA.diagnoses.find(function (d) { return d.month === m && d.sn === sn; }) || null; }
+  /* published with the dashboard (actions.js): action text and photos the whole team sees */
+  function pubFor(m, sn) { return (window.SKPOM_ACTIONS || []).find(function (x) { return x.month === m && x.sn === sn; }) || null; }
   function actFor(m, sn) {
-    var a = ACT[m + '|' + sn], d = diagFor(m, sn);
-    return { action: a ? a.action : (d ? d.action : ''), date: a ? a.date : (d ? d.actionDate : ''), edited: !!a };
+    var a = ACT[m + '|' + sn], d = diagFor(m, sn), p = pubFor(m, sn);
+    var base = p && (p.action || p.date) ? { action: p.action, date: p.date } : { action: d ? d.action : '', date: d ? d.actionDate : '' };
+    return { action: a ? a.action : base.action, date: a ? a.date : base.date, edited: !!a, photos: (p && p.photos) || [] };
+  }
+  function nPhotos(n) { return n + (n === 1 ? ' photo' : ' photos'); }
+  function thumbs(m, sn, photos) {
+    if (!photos.length) return '';
+    return '<div class="phs">' + photos.map(function (p, i) {
+      var label = (p.stage || 'Photo') + (p.caption ? ': ' + p.caption : '');
+      return '<button class="ph" data-ph="' + m + '|' + sn + '|' + i + '" title="' + esc(label) + '"><img src="' + esc(p.src) + '" alt="' + esc(label) + '"><span>' + esc(p.stage || 'Photo') + '</span></button>';
+    }).join('') + '</div>';
+  }
+  function viewer(m, sn, i) {
+    var e = DATA.equipment.find(function (x) { return x.sn === sn; }), list = actFor(m, sn).photos, prev = document.activeElement;
+    if (!e || !list[i]) return;
+    var o = document.createElement('div'); o.className = 'overlay';
+    o.innerHTML = '<div class="dlg view" role="dialog" aria-modal="true" aria-labelledby="vt"><h2 id="vt">' + esc(e.name) + ', ' + mName(m) + '</h2><p class="cap"></p><img alt=""><div class="acts">' +
+      (list.length > 1 ? '<button class="btn" data-x="prev">Previous</button><button class="btn" data-x="next">Next</button>' : '') + '<button class="btn pri" data-x="close">Close</button></div></div>';
+    document.body.appendChild(o);
+    function show() {
+      var p = list[i];
+      $('img', o).src = p.src; $('img', o).alt = (p.stage || 'Photo') + ' of ' + e.name;
+      $('.cap', o).textContent = (p.stage || 'Photo') + (p.caption ? ': ' + p.caption : '') + (list.length > 1 ? ' (' + (i + 1) + ' of ' + list.length + ')' : '');
+    }
+    function close() { o.remove(); if (prev && prev.focus) prev.focus(); }
+    function step(d) { i = (i + d + list.length) % list.length; show(); }
+    o.addEventListener('click', function (ev) {
+      var x = ev.target.dataset && ev.target.dataset.x;
+      if (x) ev.stopPropagation();
+      if (ev.target === o || x === 'close') return close();
+      if (x === 'prev') step(-1); if (x === 'next') step(1);
+    });
+    o.addEventListener('keydown', function (ev) { if (ev.key === 'Escape') close(); if (ev.key === 'ArrowLeft') step(-1); if (ev.key === 'ArrowRight') step(1); });
+    show(); $('[data-x="close"]', o).focus();
   }
   function counts(m, list) { var c = { 'Level 4': 0, 'Level 3': 0, 'Level 2': 0, 'Normal': 0 }; (list || DATA.equipment).forEach(function (e) { var l = lvOf(e, m); if (l && c[l] !== undefined) c[l]++; }); return c; }
   function times(e, l) { return DATA.months.filter(function (m) { return e.levels[m] === l; }).length; }
@@ -117,23 +151,28 @@
         var items = DATA.equipment.filter(function (x) { return lvOf(x, S.month) === l && (!S.station || x.station === S.station); });
         return '<h3>' + l + ' ' + LV[l].name.toLowerCase() + ' (' + items.length + ')</h3>' + (items.length ? '<ul class="plain">' + items.map(function (x) {
           var a = actFor(S.month, x.sn), has = !!diagFor(S.month, x.sn);
-          return '<li><button data-sn="' + x.sn + '"><span class="lvl ' + LV[l].k + '">' + LV[l].n + '</span><span class="nm">' + esc(x.name) + '<small>' + esc(x.station) + (has ? '' : ', not analysed in sheet') + (a.action ? ', mill action recorded' : '') + '</small></span></button></li>';
+          return '<li><button data-sn="' + x.sn + '"><span class="lvl ' + LV[l].k + '">' + LV[l].n + '</span><span class="nm">' + esc(x.name) + '<small>' + esc(x.station) + (has ? '' : ', not analysed in sheet') + (a.action ? ', mill action recorded' : '') + (a.photos.length ? ', ' + nPhotos(a.photos.length) : '') + '</small></span></button></li>';
         }).join('') + '</ul>' : '<p class="meta">None.</p>');
       }).join('');
       el.innerHTML = '<div class="pad"><h2>Needs attention</h2><div class="meta">' + mName(S.month) + (S.station ? ', ' + esc(S.station) : '') + '. Select a machine to open its file.</div>' + lists + '</div>';
       return;
     }
-    var l = lvOf(e, S.month), d = diagFor(S.month, e.sn), a = actFor(S.month, e.sn), alarm = l === 'Level 3' || l === 'Level 4' || !!d;
+    var l = lvOf(e, S.month), d = diagFor(S.month, e.sn), a = actFor(S.month, e.sn), alarm = l === 'Level 3' || l === 'Level 4' || !!d || !!pubFor(S.month, e.sn);
     var hist = DATA.allMonths.map(function (m) {
       var x = lvOf(e, m); return '<div class="' + (x ? LV[x].k : 'x') + '" title="' + mName(m) + ': ' + (x || 'no data') + '" data-hm="' + (x ? m : '') + '" style="' + (x ? 'cursor:pointer;' : '') + (m === S.month ? 'outline:2px solid var(--indigo);' : '') + '"><span>' + (x ? LV[x].n : '') + '<small>' + mShort(m) + '</small></span></div>';
     }).join('');
     var body = '';
     if (d && d.level !== l) body += '<div class="note">The consultant analysed this machine under ' + esc(d.level) + ' in ' + mName(S.month) + ', while its overview alarm status is ' + esc(l || 'not entered') + '.</div>';
+    if (alarm) body += '<h3>Mill\'s corrective action</h3>' + (a.action ? '<p>' + esc(a.action) + '</p><p class="meta">Date taken or completed: ' + (a.date ? fmtDate(a.date) : 'not entered') + (a.edited ? '. Edited in this browser.' : '') + '</p>' : '<p class="meta">No action recorded yet.</p>') + thumbs(S.month, e.sn, a.photos) +
+      '<button class="btn pri" data-act="edit" data-sn="' + e.sn + '">' + (a.action ? 'Edit action' : 'Record action') + '</button>';
+    var others = DATA.months.filter(function (m) { var x = actFor(m, e.sn); return m !== S.month && (x.action || x.photos.length); });
+    if (others.length) body += '<h3>Actions in other months</h3><ul class="plain">' + others.map(function (m) {
+      var x = actFor(m, e.sn);
+      return '<li><button data-hm="' + m + '"><span class="nm">' + mName(m) + '<small>' + [x.date ? 'Done ' + fmtDate(x.date) : '', x.photos.length ? nPhotos(x.photos.length) : ''].filter(Boolean).join(', ') + '</small></span></button></li>';
+    }).join('') + '</ul>';
     if (d) body += '<h3>Consultant diagnosis</h3><p>' + esc(d.diagnosis) + '</p><h3>Consultant recommended actions</h3><p>' + esc(d.suggestion) + '</p>';
     else if (alarm) body += '<div class="note">The consultant\'s diagnosis for this machine is not in the sheet for ' + mName(S.month) + '.</div>';
     else if (l) body += '<div class="note">Diagnosis is recorded for Level 3 and Level 4 alarms only.</div>';
-    if (alarm) body += '<h3>Mill\'s corrective action</h3>' + (a.action ? '<p>' + esc(a.action) + '</p><p class="meta">Date taken or completed: ' + (a.date ? fmtDate(a.date) : 'not entered') + (a.edited ? '. Edited in this browser.' : '') + '</p>' : '<p class="meta">No action recorded yet.</p>') +
-      '<button class="btn pri" data-act="edit" data-sn="' + e.sn + '">' + (a.action ? 'Edit action' : 'Record action') + '</button>';
     el.innerHTML = '<div class="pad"><button class="link" data-act="close">Back to attention list</button><h2 style="margin-top:6px">' + esc(e.name) + '</h2><div class="meta">SN ' + e.sn + ', ' + esc(e.station) + '</div><p style="margin-top:8px">' + chip(l) + ' <span class="meta">in ' + mName(S.month) + '</span></p>' +
       '<h3>Alarm history</h3><div class="hist">' + hist + '</div><div class="meta">At Level 4 in ' + times(e, 'Level 4') + ' and at Level 3 in ' + times(e, 'Level 3') + ' of ' + DATA.months.length + ' recorded ' + (DATA.months.length === 1 ? 'month' : 'months') + '.</div>' + body + '</div>';
   }
@@ -166,25 +205,25 @@
   }
 
   function diagRows() {
-    return DATA.equipment.filter(function (e) { var l = lvOf(e, S.month); return (l === 'Level 4' || l === 'Level 3' || diagFor(S.month, e.sn)) && visible(e); }).map(function (e) {
+    return DATA.equipment.filter(function (e) { var l = lvOf(e, S.month); return (l === 'Level 4' || l === 'Level 3' || diagFor(S.month, e.sn) || pubFor(S.month, e.sn)) && visible(e); }).map(function (e) {
       var d = diagFor(S.month, e.sn), a = actFor(S.month, e.sn), l = lvOf(e, S.month), eff = d ? d.level : l;
-      return { e: e, sn: e.sn, name: e.name, lvl: eff === 'Level 4' ? 4 : 3, level: l, d: d, a: a };
+      return { e: e, sn: e.sn, name: e.name, lvl: eff === 'Level 4' ? 4 : eff === 'Level 3' ? 3 : eff === 'Level 2' ? 2 : 1, level: l, d: d, a: a };
     });
   }
   function diagHtml() {
     var all = diagRows(), an = all.filter(function (r) { return r.d; }).length, ac = all.filter(function (r) { return r.a.action; }).length;
     var rows = all.filter(function (r) {
-      return S.dfilter === 'an' ? r.d : S.dfilter === 'na' ? !r.d : S.dfilter === 'done' ? r.a.action : S.dfilter === 'todo' ? !r.a.action : true;
+      return S.dfilter === 'an' ? r.d : S.dfilter === 'na' ? !r.d : S.dfilter === 'done' ? r.a.action : S.dfilter === 'todo' ? !r.a.action : S.dfilter === 'photo' ? r.a.photos.length : true;
     });
     rows = sorter(rows, 'diag', { sn: function (r) { return r.sn; }, name: function (r) { return r.name; }, lvl: function (r) { return -r.lvl * 1000 + r.sn; } });
-    var head = '<div class="row2"><b>' + mName(S.month) + ':</b> ' + all.length + ' machines at Level 3 or 4 or analysed, ' + an + ' analysed by the consultant, ' + ac + ' with a mill action recorded.' +
-      '<span style="flex:1"></span><label>Show <select id="dfilter" data-dfilter><option value="">All</option><option value="an">Analysed by consultant</option><option value="na">Not analysed</option><option value="done">Mill action recorded</option><option value="todo">No mill action yet</option></select></label></div>';
+    var head = '<div class="row2"><b>' + mName(S.month) + ':</b> ' + all.length + ' machines at Level 3 or 4, analysed or acted on, ' + an + ' analysed by the consultant, ' + ac + ' with a mill action recorded.' +
+      '<span style="flex:1"></span><label>Show <select id="dfilter" data-dfilter><option value="">All</option><option value="an">Analysed by consultant</option><option value="na">Not analysed</option><option value="done">Mill action recorded</option><option value="todo">No mill action yet</option><option value="photo">With photos</option></select></label></div>';
     if (!rows.length) return head + '<div class="empty">' + (all.length ? 'No machines match this filter.' : 'No Level 3 or Level 4 alarms for ' + mName(S.month) + '.') + '</div>';
     return head + '<div class="tw"><table><thead><tr>' + thb('diag', 'sn', 'SN') + thb('diag', 'name', 'Machine') + thb('diag', 'lvl', 'Level') + '<th scope="col">Diagnosis (consultant)</th><th scope="col">Recommended actions (consultant)</th><th scope="col">Mill\'s corrective action</th><th scope="col">Date done</th><th scope="col"><span class="noprint">Edit</span></th></tr></thead><tbody>' +
       rows.map(function (r) {
         return '<tr class="row' + (S.sel === r.sn ? ' sel' : '') + '" data-sn="' + r.sn + '"><td>' + r.sn + '</td><td><b>' + esc(r.name) + '</b><div class="meta" style="font-size:12.5px;color:var(--muted)">' + esc(r.e.station) + '</div></td><td>' + chip(r.level) + (r.d && r.d.level !== r.level ? '<div style="margin-top:3px"><span class="tag o">Analysed as ' + esc(r.d.level) + '</span></div>' : '') + '</td>' +
           '<td>' + (r.d ? '<div class="clamp">' + esc(r.d.diagnosis) + '</div>' : '<span class="tag o">Not analysed in sheet</span>') + '</td><td>' + (r.d ? '<div class="clamp">' + esc(r.d.suggestion) + '</div>' : '') + '</td>' +
-          '<td>' + (r.a.action ? '<div class="clamp">' + esc(r.a.action) + '</div>' : '<span class="tag">No action yet</span>') + '</td><td>' + (r.a.date ? fmtDate(r.a.date) : '') + '</td>' +
+          '<td>' + (r.a.action ? '<div class="clamp">' + esc(r.a.action) + '</div>' : '<span class="tag">No action yet</span>') + thumbs(S.month, r.sn, r.a.photos) + '</td><td>' + (r.a.date ? fmtDate(r.a.date) : '') + '</td>' +
           '<td class="noprint"><button class="btn" data-act="edit" data-sn="' + r.sn + '">' + (r.a.action ? 'Edit' : 'Record') + '</button></td></tr>';
       }).join('') + '</tbody></table></div>';
   }
@@ -220,7 +259,7 @@
     var o = document.createElement('div'); o.className = 'overlay';
     o.innerHTML = '<div class="dlg" role="dialog" aria-modal="true" aria-labelledby="dt"><h2 id="dt">Mill\'s corrective action</h2><div class="meta" style="color:var(--muted)">' + esc(e.name) + ', ' + mName(S.month) + '</div>' +
       '<label for="aa">Action taken or planned</label><textarea id="aa">' + esc(a.action) + '</textarea><label for="ad">Date taken or completed</label><input type="date" id="ad" value="' + esc(a.date) + '">' +
-      '<p class="meta" style="color:var(--muted);font-size:13px">Saved in this browser only. Use Export Excel to keep a copy for the Google Sheet.</p><div class="acts"><button class="btn" data-x="cancel">Cancel</button>' + (a.edited ? '<button class="btn" data-x="reset">Undo my edit</button>' : '') + '<button class="btn pri" data-x="save">Save action</button></div></div>';
+      '<p class="meta" style="color:var(--muted);font-size:13px">Saved in this browser only. Use Export Excel to keep a copy for the Google Sheet. Actions and photos for the whole team are added when the dashboard is updated.</p><div class="acts"><button class="btn" data-x="cancel">Cancel</button>' + (a.edited ? '<button class="btn" data-x="reset">Undo my edit</button>' : '') + '<button class="btn pri" data-x="save">Save action</button></div></div>';
     document.body.appendChild(o); $('#aa', o).focus();
     function close() { o.remove(); if (prev && prev.focus) prev.focus(); }
     o.addEventListener('click', function (ev) {
@@ -271,8 +310,9 @@
 
   /* ---------- events ---------- */
   document.addEventListener('click', function (ev) {
-    var t = ev.target.closest('[data-m],[data-lv],[data-st],[data-sn],[data-tab],[data-sort],[data-act],[data-hm],#clear'); if (!t) return;
+    var t = ev.target.closest('[data-ph],[data-m],[data-lv],[data-st],[data-sn],[data-tab],[data-sort],[data-act],[data-hm],#clear'); if (!t) return;
     var d = t.dataset;
+    if (d.ph) { var v = d.ph.split('|'); viewer(v[0], +v[1], +v[2]); return; }
     if (t.id === 'clear') { S.level = ''; S.q = ''; S.station = ''; paint(); return; }
     if (d.act === 'edit') { editDialog(+d.sn); return; }
     if (d.act === 'close') { S.sel = null; paint(); return; }

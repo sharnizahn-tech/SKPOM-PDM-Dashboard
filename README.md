@@ -24,6 +24,11 @@ Open `index.html` through any web server (GitHub Pages works). No install and no
 3. Either drop the file on the dashboard (or use "Load updated Excel") to see it right away in your own browser, or
    rebuild the published data: `node tools/build-data.js path/to/file.xlsx`, then commit and push `data.js`.
 
+## Action photos (seen by everyone)
+`python tools/add-action.py --sn 63 --month 2026-08 --action "what was done" --date 2026-09-13 --before a.jpg --after b.jpg`
+then commit and push `actions.js` and `photos/`. This site is public, so check each photo first. `--remove` takes an
+entry off the page (older copies stay in the Git history).
+
 ## Recording the mill's corrective action
 "Record action" on a Level 3 or 4 machine saves in your browser only. Use "Export Excel" to get a file with those
 actions in the same layout as the sheet, and paste them back into the Google Sheet.
