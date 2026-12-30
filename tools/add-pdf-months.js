@@ -19,7 +19,8 @@ const MON = { january: 1, february: 2, march: 3, april: 4, may: 5, june: 6, july
     if (!mm) throw new Error('Cannot read the month from the file name: ' + base);
     const key = mm[2] + '-' + String(MON[mm[1].toLowerCase()]).padStart(2, '0');
     if (!data.allMonths.includes(key)) throw new Error(key + ' is outside the 12-month year in data.js');
-    // reset this month
+    // reset this month, keeping mill actions already recorded
+    const kept = data.diagnoses.filter(d => d.month === key && (d.action || d.actionDate));
     data.equipment.forEach(e => delete e.levels[key]);
     data.diagnoses = data.diagnoses.filter(d => d.month !== key);
     const problems = [];
@@ -39,6 +40,11 @@ const MON = { january: 1, february: 2, march: 3, april: 4, may: 5, june: 6, july
         diagnosis: 'Primary: ' + f.primary + (f.secondary ? '\nSecondary:\n' + f.secondary : ''),
         suggestion: f.actions, action: '', actionDate: ''
       });
+    }
+    for (const k of kept) {
+      const d = data.diagnoses.find(x => x.month === key && x.sn === k.sn);
+      if (d) { d.action = k.action; d.actionDate = k.actionDate; }
+      else { data.diagnoses.push(Object.assign({}, k, { diagnosis: '', suggestion: '' })); problems.push('SN ' + k.sn + ' has a mill action but no analysis in this PDF'); }
     }
     data.monthNotes[key] = 'Consultant report "' + base.replace(/\.pdf$/i, '') + '"' + (r.meta.report_date ? ', dated ' + r.meta.report_date : '') + (r.meta.preparer ? ', prepared by ' + r.meta.preparer : '') + '.';
     const lv = {}; data.equipment.forEach(e => { const l = e.levels[key]; lv[l] = (lv[l] || 0) + 1; });

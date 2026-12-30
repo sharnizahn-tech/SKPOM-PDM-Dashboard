@@ -6,8 +6,8 @@ It is built from the Google Sheet "SKPOM_PDM Monthly Alarm Trend" (sheets: Month
 Open `index.html` through any web server (GitHub Pages works). No install and no build step.
 
 ## Where the data comes from
-- Aug-2026: the Google Sheet. Sep, Oct and Nov 2026: the consultant's PDF reports (alarm status from the Equipment
-  Overview List, plus the Level 3 and Level 4 analysis sections, copied as written). Each month shows its source.
+- Aug to Nov 2026: the consultant's PDF reports (alarm status from the Equipment Overview List, plus the Level 3 and
+  Level 4 analysis sections, copied as written). Mill actions come from the Google Sheet. Each month shows its source.
 - `node tools/build-data.js file.xlsx` rebuilds `data.js` from the sheet only; run `tools/add-pdf-months.js` after it to add PDF months again.
 
 ## What it shows

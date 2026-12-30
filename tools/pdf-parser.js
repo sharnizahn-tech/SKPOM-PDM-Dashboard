@@ -125,7 +125,7 @@
   // ---- 3. Analysis sections ---------------------------------------------------------------
   function parseFindings(pages, startPage) {
     const lines = [];
-    for (let p = startPage; p < pages.length; p++) for (const l of pageLines(pages[p])) lines.push(l);
+    for (let p = startPage; p < pages.length; p++) for (const l of pageLines(pages[p].filter(function (i) { return i.y >= 72; }))) lines.push(l);
     const findings = [];
     let level = null, sec = null, lastIdx = 0, cur = null, mode = null;
     const push = function () { if (cur) findings.push(cur); cur = null; mode = null; };
