@@ -9,7 +9,7 @@
   var MN = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 
   var DATA, ACT, OVERRIDE = false, chartRef = null;
-  var S = { month: null, station: '', level: '', q: '', sel: null, tab: 'diag', dfilter: '', sort: { hist: { k: 'sn', d: 1 }, diag: { k: 'lvl', d: 1 } } };
+  var S = { month: null, station: '', level: '', q: '', sel: null, tab: 'diag', dfilter: '', sort: { hist: { k: 'sn', d: 1 }, diag: { k: 'lvl', d: 1 }, rep: { k: 't4', d: 1 } } };
 
   /* ---------- helpers ---------- */
   function $(s, r) { return (r || document).querySelector(s); }
@@ -94,7 +94,7 @@
         return '<div class="station" style="--i:' + i + '" data-stwrap="' + esc(s) + '"><div class="node" aria-hidden="true">' + (i + 1) + '</div><div class="sthead"><button data-st="' + esc(s) + '">' + esc(s) + '</button><span class="stc"></span></div><div class="tiles">' +
           DATA.equipment.filter(function (e) { return e.station === s; }).map(function (e) { return '<button class="tile" data-sn="' + e.sn + '"><span class="nm">' + esc(e.name) + '</span><span class="lv"></span></button>'; }).join('') + '</div></div>';
       }).join('') + '</section><aside class="file" id="file" aria-label="Machine file"></aside></div>' +
-      '<section class="lower"><div class="tabs" role="tablist"><button data-tab="diag">Diagnosis and action plan</button><button data-tab="hist">Alarm history</button><button data-tab="cmp">Monthly comparison</button></div><div class="pane" id="pane"></div></section>' +
+      '<section class="lower"><div class="tabs" role="tablist"><button data-tab="diag">Diagnosis and action plan</button><button data-tab="rep">Repeat problems (' + repeats().length + ')</button><button data-tab="hist">Alarm history</button><button data-tab="cmp">Monthly comparison</button></div><div class="pane" id="pane"></div></section>' +
       '<footer id="foot"></footer>';
     setTimeout(function () { var m = $('#main'); if (m) m.classList.remove('intro'); }, 1600);
   }
@@ -188,7 +188,7 @@
     document.querySelectorAll('.tabs button').forEach(function (b) { b.classList.toggle('on', b.dataset.tab === S.tab); b.setAttribute('role', 'tab'); b.setAttribute('aria-selected', b.dataset.tab === S.tab); });
     if (chartRef) { chartRef.destroy(); chartRef = null; }
     var p = $('#pane');
-    if (S.tab === 'hist') p.innerHTML = histHtml(); else if (S.tab === 'cmp') { p.innerHTML = cmpHtml(); drawChart(); } else p.innerHTML = diagHtml();
+    if (S.tab === 'rep') p.innerHTML = repHtml(); else if (S.tab === 'hist') p.innerHTML = histHtml(); else if (S.tab === 'cmp') { p.innerHTML = cmpHtml(); drawChart(); } else p.innerHTML = diagHtml();
     var dsel = $('#dfilter'); if (dsel) dsel.value = S.dfilter;
   }
 
@@ -201,6 +201,43 @@
       rows.map(function (r) {
         return '<tr class="row' + (S.sel === r.sn ? ' sel' : '') + '" data-sn="' + r.sn + '"><td>' + r.sn + '</td><td>' + esc(r.name) + '</td><td>' + esc(r.station) + '</td>' +
           DATA.allMonths.map(function (m) { var l = lvOf(r.e, m); return '<td class="c"><span class="cell ' + (l && LV[l] ? LV[l].k : 'x') + '">' + (l && LV[l] ? LV[l].n : '') + '</span></td>'; }).join('') + '<td>' + r.t4 + '</td><td>' + r.t3 + '</td></tr>';
+      }).join('') + '</tbody></table></div>';
+  }
+
+  /* Repeat problems: Level 4 in REPEAT_MIN or more of the recorded months */
+  var REPEAT_MIN = 3;
+  function repeats() { return DATA.equipment.filter(function (e) { return times(e, 'Level 4') >= REPEAT_MIN; }); }
+  function monthList(ms) { var n = ms.map(mName); return n.length > 1 ? n.slice(0, -1).join(', ') + ' and ' + n[n.length - 1] : n[0]; }
+  /* what is recorded for a machine across all months, and the levels in the months after the latest action */
+  function followUp(e) {
+    var acted = DATA.months.filter(function (m) { var a = actFor(m, e.sn); return a.action || a.date || a.photos.length; });
+    if (!acted.length) return null;
+    var m = acted[acted.length - 1], a = actFor(m, e.sn), from = a.date ? a.date.slice(0, 7) : m;
+    var later = DATA.months.filter(function (x) { return x > from && e.levels[x]; });
+    var still = later.filter(function (x) { return e.levels[x] === 'Level 4'; });
+    return { m: m, a: a, later: later, still: still };
+  }
+  function followHtml(e) {
+    var f = followUp(e);
+    if (!f) return '<span class="tag o">No action recorded</span>';
+    var when = f.a.date ? 'Done ' + fmtDate(f.a.date) : 'Recorded for ' + mName(f.m);
+    var result = !f.later.length ? '<span class="tag">No later report yet</span>' :
+      f.still.length ? '<span class="tag o">Level 4 again in ' + monthList(f.still) + '</span>' :
+      '<span class="tag g">No Level 4 in ' + monthList(f.later) + '</span>';
+    return '<b>' + when + '</b>' + (f.a.action ? '<div class="clamp">' + esc(f.a.action) + '</div>' : '') + thumbs(f.m, e.sn, f.a.photos) + '<div style="margin-top:4px">' + result + '</div>';
+  }
+  function repHtml() {
+    var all = repeats(), acted = all.filter(followUp).length;
+    var rows = sorter(all.filter(visible), 'rep', { sn: function (r) { return r.sn; }, name: function (r) { return r.name; }, t4: function (r) { return -times(r, 'Level 4') * 1000 + r.sn; } });
+    var head = '<div class="note">Machines at Level 4 (critical) in ' + REPEAT_MIN + ' or more of the ' + DATA.months.length + ' recorded months. ' + all.length + ' machines, ' + acted + ' with a mill action recorded. Select a machine to open its file.</div>';
+    if (!rows.length) return head + '<div class="empty">' + (all.length ? 'No repeat-problem machines match the current filters.' : 'No machine has been at Level 4 in ' + REPEAT_MIN + ' or more months.') + '</div>';
+    return head + '<div class="tw"><table><thead><tr>' + thb('rep', 'sn', 'SN') + thb('rep', 'name', 'Machine') +
+      DATA.months.map(function (m) { return '<th scope="col" title="' + mName(m) + '" style="text-align:center">' + mShort(m) + ' ' + m.slice(2, 4) + '</th>'; }).join('') +
+      thb('rep', 't4', 'Months at Level 4') + '<th scope="col">Mill action and result</th></tr></thead><tbody>' +
+      rows.map(function (e) {
+        return '<tr class="row' + (S.sel === e.sn ? ' sel' : '') + '" data-sn="' + e.sn + '"><td>' + e.sn + '</td><td><b>' + esc(e.name) + '</b><div style="font-size:12.5px;color:var(--muted)">' + esc(e.station) + '</div></td>' +
+          DATA.months.map(function (m) { var l = lvOf(e, m); return '<td class="c"><span class="cell ' + (l && LV[l] ? LV[l].k : 'x') + '">' + (l && LV[l] ? LV[l].n : '') + '</span></td>'; }).join('') +
+          '<td>' + times(e, 'Level 4') + ' of ' + DATA.months.length + '</td><td>' + followHtml(e) + '</td></tr>';
       }).join('') + '</tbody></table></div>';
   }
 
@@ -324,8 +361,9 @@
     if (d.lv) { S.level = S.level === d.lv ? '' : d.lv; paint(); return; }
     if (d.st) { S.station = S.station === d.st ? '' : d.st; paint(); return; }
     if (d.sn && !d.act) {
+      var fromRep = S.tab === 'rep' && !!t.closest('#pane'); /* checked before paint() replaces the row */
       S.sel = S.sel === +d.sn && t.classList.contains('tile') ? null : +d.sn; paint();
-      if (S.sel && window.innerWidth <= 1100) $('#file').scrollIntoView({ block: 'start' });
+      if (S.sel && (window.innerWidth <= 1100 || fromRep)) $('#file').scrollIntoView({ block: 'start' });
     }
   });
   document.addEventListener('input', function (ev) { if (ev.target.id === 'q') { S.q = ev.target.value.trim(); paintHead(); paintMap(); paintFile(); paintPane(); } });

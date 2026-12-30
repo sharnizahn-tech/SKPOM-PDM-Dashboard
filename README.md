@@ -15,6 +15,7 @@ Open `index.html` through any web server (GitHub Pages works). No install and no
 - Level counts that also work as filters, plus a search box.
 - Machine file: alarm history, consultant diagnosis and recommended actions, and the mill's corrective action.
 - Tables for alarm history and the diagnosis and action plan, and a month-by-month comparison chart.
+- Repeat problems: machines at Level 4 in three or more recorded months, with the recorded mill action and the levels since.
 
 ## Update every month
 1. Add the new month to the Google Sheet as you do now.
