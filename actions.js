@@ -1,6 +1,34 @@
 /* Mill actions and photos published with the dashboard. Add entries with: python tools/add-action.py --help */
 window.SKPOM_ACTIONS = [
  {
+  "month": "2026-08",
+  "sn": 63,
+  "action": "Cleaned the impeller blades and casing. Greased NDEV and DEV. Checked the shaft. Checked the structure and foundation.",
+  "date": "2026-09-13",
+  "photos": [
+   {
+    "src": "photos/2026-08/sn63-photo-1.jpg",
+    "stage": "",
+    "caption": ""
+   },
+   {
+    "src": "photos/2026-08/sn63-photo-2.jpg",
+    "stage": "",
+    "caption": ""
+   },
+   {
+    "src": "photos/2026-08/sn63-photo-3.jpg",
+    "stage": "",
+    "caption": ""
+   },
+   {
+    "src": "photos/2026-08/sn63-photo-4.jpg",
+    "stage": "",
+    "caption": ""
+   }
+  ]
+ },
+ {
   "month": "2026-11",
   "sn": 7,
   "action": "Checked. Could not grease.",
